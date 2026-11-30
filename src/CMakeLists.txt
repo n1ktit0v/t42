@@ -165,6 +165,113 @@ if (NOT BDB_FOUND)
     message(FATAL_ERROR "Unable to find ${BerkeleyDB_LIB_name} library in ${BerkeleyDB_LIBS} directory. Try to specify either library path via BerkeleyDB_LIBS or berkeley db root path via BerkeleyDB_ROOT variable. You can also use BerkeleyDB_LIB_name variable to provide alternative file name search for.")
 endif()
 
+# VPN marketplace support (libssh transport); optional at configure time
+if (DEFINED WITH_VPN)
+set(WITH_VPN_EXPLICIT ON)
+else()
+set(WITH_VPN ON)
+set(WITH_VPN_EXPLICIT OFF)
+endif()
+
+set(LIBSSH_FOUND OFF)
+set(LIBSSH_INCLUDE_DIRS "")
+if (WITH_VPN)
+    # candidate roots, in order: -DLibssh_ROOT, staged trees built by
+    # dependencies/libssh/build.sh, then /usr
+    set(LIBSSH_CANDIDATES "")
+    if (Libssh_ROOT)
+        list(APPEND LIBSSH_CANDIDATES ${Libssh_ROOT})
+    endif()
+    get_filename_component(LIBSSH_DEPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../dependencies/libssh ABSOLUTE)
+    if (WIN32)
+        file(GLOB LIBSSH_STAGED ${LIBSSH_DEPS_DIR}/*-w64-mingw32)
+    else()
+        file(GLOB LIBSSH_STAGED ${LIBSSH_DEPS_DIR}/*-linux-gnu)
+    endif()
+    list(APPEND LIBSSH_CANDIDATES ${LIBSSH_STAGED})
+    # home-directory build (dependencies/libssh/{setup,build}.sh put it in ~/libssh-dist)
+    if (WIN32)
+        file(GLOB LIBSSH_HOME_STAGED $ENV{HOME}/libssh-dist/*-w64-mingw32)
+    else()
+        file(GLOB LIBSSH_HOME_STAGED $ENV{HOME}/libssh-dist/*-linux-gnu)
+    endif()
+    list(APPEND LIBSSH_CANDIDATES ${LIBSSH_HOME_STAGED})
+    list(APPEND LIBSSH_CANDIDATES /usr)
+
+    foreach(LIBSSH_CAND ${LIBSSH_CANDIDATES})
+        if (LIBSSH_FOUND)
+            break()
+        endif()
+        set(LIBSSH_CAND_INC ${LIBSSH_CAND}/include)
+        if (NOT EXISTS ${LIBSSH_CAND_INC}/libssh/libssh.h)
+            continue()
+        endif()
+        # the VPN transport requires libssh >= 0.11 (API changed in 0.11)
+        set(LIBSSH_VMAJ 0)
+        set(LIBSSH_VMIN 0)
+        set(LIBSSH_VER_OK ON)
+        if (EXISTS ${LIBSSH_CAND_INC}/libssh/version.h)
+            file(STRINGS ${LIBSSH_CAND_INC}/libssh/version.h LIBSSH_VLINE_MAJ REGEX "^#define[ \t]+LIBSSH_VERSION_MAJOR")
+            file(STRINGS ${LIBSSH_CAND_INC}/libssh/version.h LIBSSH_VLINE_MIN REGEX "^#define[ \t]+LIBSSH_VERSION_MINOR")
+            if (LIBSSH_VLINE_MAJ MATCHES "([0-9]+)")
+                set(LIBSSH_VMAJ ${CMAKE_MATCH_1})
+            endif()
+            if (LIBSSH_VLINE_MIN MATCHES "([0-9]+)")
+                set(LIBSSH_VMIN ${CMAKE_MATCH_1})
+            endif()
+            if (NOT (LIBSSH_VMAJ GREATER 0 OR LIBSSH_VMIN GREATER_EQUAL 11))
+                set(LIBSSH_VER_OK OFF)
+            endif()
+        endif()
+        if (NOT LIBSSH_VER_OK)
+            continue()
+        endif()
+        set(LIBSSH_CAND_LIBS ${LIBSSH_CAND}/lib)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Workaround for linux distributions
+            execute_process (
+                COMMAND bash -c "test -d ${LIBSSH_CAND_LIBS}/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu && echo -n 'present' || echo -n 'absent'"
+                OUTPUT_VARIABLE dirPresent
+            )
+            if(dirPresent STREQUAL "present")
+                set(LIBSSH_CAND_LIBS ${LIBSSH_CAND_LIBS}/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu)
+            endif()
+        endif()
+        foreach(ext a so dylib lib)
+            if (EXISTS ${LIBSSH_CAND_LIBS}/libssh.${ext})
+                set(LIBSSH_FOUND ON)
+                set(LIBSSH_INCLUDE_DIRS ${LIBSSH_CAND_INC})
+                list(APPEND ALL_LIBRARIES ${LIBSSH_CAND_LIBS}/libssh.${ext})
+                message(STATUS "libssh ${LIBSSH_VMAJ}.${LIBSSH_VMIN}: using ${LIBSSH_CAND}")
+                break()
+            endif()
+        endforeach()
+    endforeach()
+
+    if (NOT LIBSSH_FOUND)
+    if (WITH_VPN_EXPLICIT)
+        message(FATAL_ERROR "WITH_VPN=ON but no libssh >= 0.11 was found. Build the staged dependency (dependencies/libssh/setup.sh && dependencies/libssh/build.sh x86_64 linux-gnu), install libssh >= 0.11 system-wide, pass -DLibssh_ROOT=..., or use -DWITH_VPN=OFF to build without the VPN marketplace.")
+    else()
+        message(WARNING "no libssh >= 0.11 found: building WITHOUT VPN marketplace support (src/vpn*.cpp excluded). Build the staged dependency (dependencies/libssh/setup.sh && dependencies/libssh/build.sh x86_64 linux-gnu) or install libssh >= 0.11 and re-run cmake, or pass -DWITH_VPN=ON to make it required.")
+        set(WITH_VPN OFF)
+    endif()
+    endif()
+endif()
+
+
+if (WITH_VPN)
+    list(APPEND ALL_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnproto.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnnode.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnclient.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnssh.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnwallet.cpp
+    )
+    list(APPEND ALL_DEFINITIONS WITH_VPN)
+else()
+    message(STATUS "VPN marketplace support disabled (WITH_VPN=OFF)")
+endif()
+
 # Disable useless targets
 option(LEVELDB_BUILD_TESTS "Build LevelDB's unit tests" OFF)
 option(LEVELDB_BUILD_BENCHMARKS "Build LevelDB's benchmarks" OFF)
@@ -242,7 +349,7 @@ endif()
 set(CMAKE_EXE_LINKER_FLAGS ${ALL_LINKER_FLAGS} CACHE INTERNAL "")
 endif()
 
-target_include_directories(42d PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/json ${BerkeleyDB_INC} ${CMAKE_CURRENT_SOURCE_DIR}/additional/leveldb/helpers ${Boost_INCLUDE_DIRS})
+target_include_directories(42d PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/json ${BerkeleyDB_INC} ${LIBSSH_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/additional/leveldb/helpers ${Boost_INCLUDE_DIRS})
 
 target_link_libraries(42d ${ALL_LIBRARIES} OQS::oqs)
 

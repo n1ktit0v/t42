@@ -15,6 +15,11 @@
 #include "ipcollector.h"
 #include "interface.h"
 #include "checkpoints.h"
+#ifdef WITH_VPN
+#include "vpnnode.h"
+#include "vpnssh.h"
+#include "vpnwallet.h"
+#endif
 
 #include <boost/filesystem/fstream.hpp>
 #include <boost/filesystem/operations.hpp>
@@ -999,6 +1004,65 @@ bool AppInit2()
 
     if (fServer)
         StartRPCServer();
+
+#ifdef WITH_VPN
+    // ********************************************************* VPN node role
+    // -vpnserve=1 -vpnprice=<42 per day> -vpnaddress=<42 address> -vpnctrlport=4243 -vpnsshport=2222
+    if (GetBoolArg("-vpnserve", false) && pwalletMain)
+    {
+        static CVpnWalletAddressCodec vpnCodec;
+        static CVpnNode* vpnNode = NULL;
+        static CVpnWalletPaymentSource* vpnSource = NULL;
+        static CVpnSshServer* vpnSsh = NULL;
+
+        CVpnNodeConfig cfg;
+        cfg.nCtrlPort = (uint16_t)GetArg("-vpnctrlport", 4243);
+        int64_t nPrice = 42 * COIN;
+        std::string strPrice = GetArg("-vpnprice", "");
+        if (!strPrice.empty())
+            ParseMoney(strPrice, nPrice);
+        cfg.nPricePerDay = nPrice;
+        cfg.strStateFile = (GetDataDir() / "vpn_sessions.dat").string();
+
+        std::string strAddr = GetArg("-vpnaddress", "");
+        if (!strAddr.empty())
+        {
+            if (!vpnCodec.DecodeAddress(strAddr, cfg.nodeKeyID))
+                return InitError(_("Error: -vpnaddress is not a valid 42 address"));
+            CBitcoinAddress addrCheck;
+            addrCheck.Set(cfg.nodeKeyID);
+            if (!IsMine(*pwalletMain, addrCheck))
+                return InitError(_("Error: -vpnaddress is not an address of this wallet"));
+        }
+        else
+        {
+            cfg.nodeKeyID = pwalletMain->vchDefaultKey.GetID();
+        }
+
+        vpnSource = new CVpnWalletPaymentSource(pwalletMain, cfg.nodeKeyID, NULL);
+        vpnNode = new CVpnNode(cfg, vpnSource, &vpnCodec);
+        vpnSource->SetRegistry(&vpnNode->Sessions());
+        if (!StartVpnNode(vpnNode))
+        {
+            printf("WARNING: could not start VPN control channel on port %u (busy?)\n", cfg.nCtrlPort);
+        }
+        else
+        {
+            vpnSsh = new CVpnSshServer();
+            std::string strHostKey = (GetDataDir() / "vpn_hostkey").string();
+            uint16_t nSshPort = (uint16_t)GetArg("-vpnsshport", 2222);
+            CVpnNode* node = vpnNode;
+            CVpnSshServer::Authorizer auth = [node](const std::string& strPubKeyB64) {
+                return node->Sessions().HasActiveSession(strPubKeyB64, (int64_t)GetTime());
+            };
+            if (!vpnSsh->Start("0.0.0.0", nSshPort, strHostKey, auth))
+                printf("WARNING: could not start VPN SSH server on port %u (busy?)\n", nSshPort);
+            else
+                printf("VPN node serving: ctrl=%u ssh=%u price=%" PRId64 " addr=%s\n",
+                       cfg.nCtrlPort, nSshPort, cfg.nPricePerDay, vpnCodec.EncodeAddress(cfg.nodeKeyID).c_str());
+        }
+    }
+#endif
 
     // ********************************************************* Step 13: IP collection thread
     strCollectorCommand = GetArg("-peercollector", "");
