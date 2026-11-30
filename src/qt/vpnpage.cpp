@@ -14,6 +14,7 @@
 #include "vpnwallet.h"
 
 #include "main.h"
+#include "wallet.h"
 #include "base58.h"
 #include "script.h"
 #include "util.h"
@@ -148,9 +149,9 @@ void VpnPage::refreshAddressCombos()
     payAddressCombo->clear();
     nodeAddressCombo->clear();
     AddressTableModel* atm = walletModel->getAddressTableModel();
-    for (int row = 0; row < atm->rowCount(); row++)
+    for (int row = 0; row < atm->rowCount(QModelIndex()); row++)
     {
-        QString addr = atm->data(atm->index(row, AddressTableModel::Address)).toString();
+        QString addr = atm->data(atm->index(row, AddressTableModel::Address, QModelIndex())).toString();
         payAddressCombo->addItem(addr);
         nodeAddressCombo->addItem(addr);
     }
