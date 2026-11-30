@@ -192,6 +192,10 @@ set(generic_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/src/qt/qrcodedialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/base58.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ipcollector.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/vpnproto.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/vpnnode.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/vpnclient.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/vpnssh.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/qt/intro.ui
     ${CMAKE_CURRENT_SOURCE_DIR}/src/qt/coincontroldialog.ui
     ${CMAKE_CURRENT_SOURCE_DIR}/src/qt/sendcoinsdialog.ui
@@ -265,6 +269,42 @@ endforeach()
 
 if (NOT BDB_FOUND)
     message(FATAL_ERROR "Unable to find ${BerkeleyDB_LIB_name} library in ${BerkeleyDB_LIBS} directory. Try to specify either library path via BerkeleyDB_LIBS or berkeley db root path via BerkeleyDB_ROOT variable. You can also use BerkeleyDB_LIB_name variable to provide alternative file name search for.")
+endif()
+
+# Set default root path for libssh (VPN marketplace transport)
+if (NOT Libssh_ROOT)
+set(Libssh_ROOT /usr)
+endif()
+
+# Set default include path for libssh
+if (NOT Libssh_INC)
+set(Libssh_INC ${Libssh_ROOT}/include)
+endif()
+
+if (NOT EXISTS ${Libssh_INC}/libssh/libssh.h)
+    message(FATAL_ERROR "Unable to find libssh/libssh.h header file in ${Libssh_INC} directory. Try to specify either include directory path via Libssh_INC or libssh root path via Libssh_ROOT variable. For Windows cross-builds use dependencies/libssh (see dependencies/README.md).")
+endif()
+
+# Set default library path for libssh
+if (NOT Libssh_LIBS)
+set(Libssh_LIBS ${Libssh_ROOT}/lib)
+endif()
+
+# Set default library name for libssh
+if (NOT Libssh_LIB_name)
+set(Libssh_LIB_name libssh)
+endif()
+
+foreach(ext a so dylib lib)
+if (EXISTS ${Libssh_LIBS}/${Libssh_LIB_name}.${ext})
+    list(APPEND ALL_LIBRARIES ${Libssh_LIBS}/${Libssh_LIB_name}.${ext})
+    set (LIBSSH_FOUND True)
+    break()
+endif()
+endforeach()
+
+if (NOT LIBSSH_FOUND)
+    message(FATAL_ERROR "Unable to find ${Libssh_LIB_name} library in ${Libssh_LIBS} directory. Try to specify either library path via Libssh_LIBS or libssh root path via Libssh_ROOT variable.")
 endif()
 
 list(APPEND ALL_DEFINITIONS QT_GUI USE_IPV6 BOOST_SPIRIT_THREADSAFE)
@@ -445,7 +485,7 @@ endif()
 set(CMAKE_EXE_LINKER_FLAGS ${ALL_LINKER_FLAGS} CACHE INTERNAL "")
 endif()
 
-target_include_directories(42-qt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/qt ${CMAKE_CURRENT_SOURCE_DIR}/src/json ${BerkeleyDB_INC} ${CMAKE_CURRENT_SOURCE_DIR}/src/additional/leveldb/helpers ${CMAKE_CURRENT_SOURCE_DIR}/src/additional/libqrencode ${Boost_INCLUDE_DIRS})
+target_include_directories(42-qt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/qt ${CMAKE_CURRENT_SOURCE_DIR}/src/json ${BerkeleyDB_INC} ${Libssh_INC} ${CMAKE_CURRENT_SOURCE_DIR}/src/additional/leveldb/helpers ${CMAKE_CURRENT_SOURCE_DIR}/src/additional/libqrencode ${Boost_INCLUDE_DIRS})
 
 target_link_libraries(42-qt ${ALL_LIBRARIES} OQS::oqs)
 
