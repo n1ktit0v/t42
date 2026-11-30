@@ -266,18 +266,42 @@ if (NOT Libssh_ROOT)
 set(Libssh_ROOT /usr)
 endif()
 
+# Auto-detect staged trees built by dependencies/libssh/build.sh
+if (NOT EXISTS ${Libssh_ROOT}/include/libssh/libssh.h)
+get_filename_component(LIBSSH_DEPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/libssh ABSOLUTE)
+if (WIN32)
+file(GLOB LIBSSH_STAGED ${LIBSSH_DEPS_DIR}/*-w64-mingw32)
+else()
+file(GLOB LIBSSH_STAGED ${LIBSSH_DEPS_DIR}/*-linux-gnu)
+endif()
+if (LIBSSH_STAGED)
+list(GET LIBSSH_STAGED 0 Libssh_ROOT)
+message(STATUS "libssh: using staged ${Libssh_ROOT}")
+endif()
+endif()
+
 # Set default include path for libssh
 if (NOT Libssh_INC)
 set(Libssh_INC ${Libssh_ROOT}/include)
 endif()
 
 if (NOT EXISTS ${Libssh_INC}/libssh/libssh.h)
-    message(FATAL_ERROR "Unable to find libssh/libssh.h header file in ${Libssh_INC} directory. Try to specify either include directory path via Libssh_INC or libssh root path via Libssh_ROOT variable. For Windows cross-builds use dependencies/libssh (see dependencies/README.md).")
+    message(FATAL_ERROR "Unable to find libssh/libssh.h header file in ${Libssh_INC} directory. Install libssh-dev, or build the staged dependency (dependencies/libssh/setup.sh && dependencies/libssh/build.sh x86_64 linux-gnu), or pass -DLibssh_ROOT/-DLibssh_INC.")
 endif()
 
 # Set default library path for libssh
 if (NOT Libssh_LIBS)
 set(Libssh_LIBS ${Libssh_ROOT}/lib)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+# Workaround for linux distributions
+    execute_process (
+        COMMAND bash -c "test -d ${Libssh_LIBS}/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu && echo -n 'present' || echo -n 'absent'"
+        OUTPUT_VARIABLE dirPresent
+    )
+    if(dirPresent STREQUAL "present")
+        set(Libssh_LIBS ${Libssh_LIBS}/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu)
+    endif()
+endif()
 endif()
 
 # Set default library name for libssh
