@@ -144,15 +144,18 @@ sshd/аккаунтов) разрешает только forwarding-каналы
 
 Сборка libssh (по шаблону `dependencies/`):
 
-- `dependencies/libssh/setup.sh` — клонирует `libssh-0.11.2`;
+- `dependencies/libssh/setup.sh` — клонирует `libssh-0.11.2` в **`~/libssh`**
+  (вне репо, можно смело удалять папку 42);
 - `dependencies/libssh/build.sh x86_64 w64-mingw32` — статическая сборка
-  (llvm-mingw, OpenSSL из `dependencies/openssl/<cross>`) в
-  `dependencies/libssh/x86_64-w64-mingw32`;
+  (llvm-mingw, OpenSSL из `dependencies/openssl/<cross>`, переопределить
+  через `OPENSSL_ROOT_DIR`) в **`~/libssh-dist/<cross>`**; для нативной
+  Linux: `build.sh x86_64 linux-gnu` (системный OpenSSL из libssl-dev);
 - CMake: обе цели (`42d`, `42-qt`) ищут libssh через `Libssh_ROOT`
-  (include `libssh/libssh.h` + `libssh.{a,lib,so}`), по умолчанию `/usr`;
-  для Windows cross-build: `-DLibssh_ROOT=<repo>/dependencies/libssh/x86_64-w64-mingw32`.
-  Если libssh не найден — ни в системе, ни в staged-дереве
-  `dependencies/libssh/<cross>` (авто-детект) — сборка идёт **без** VPN
+  (include `libssh/libssh.h` + `libssh.{a,lib,so}`), порядок кандидатов:
+  `-DLibssh_ROOT`, staged в репо `dependencies/libssh/<cross>`,
+  staged в home `~/libssh-dist/<cross>`, затем `/usr`; у каждого кандидата
+  проверяется версия по `libssh/version.h` (нужна ≥ 0.11).
+  Если подходящий libssh не найден — сборка идёт **без** VPN
   (`src/vpn*.cpp` исключаются, в логе WARNING); `-DWITH_VPN=ON` делает
   libssh обязательным (FATAL_ERROR), `-DWITH_VPN=OFF` — явно выключает.
   Требуется libssh ≥ 0.11 (API 0.11: 3-arg `ssh_pki_generate`,
