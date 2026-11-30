@@ -130,6 +130,10 @@ sshd/аккаунтов) разрешает только forwarding-каналы
 - CMake: обе цели (`42d`, `42-qt`) ищут libssh через `Libssh_ROOT`
   (include `libssh/libssh.h` + `libssh.{a,lib,so}`), по умолчанию `/usr`;
   для Windows cross-build: `-DLibssh_ROOT=<repo>/dependencies/libssh/x86_64-w64-mingw32`.
+  Если libssh не найден — ни в системе, ни в staged-дереве
+  `dependencies/libssh/<cross>` (авто-детект) — сборка идёт **без** VPN
+  (`src/vpn*.cpp` исключаются, в логе WARNING); `-DWITH_VPN=ON` делает
+  libssh обязательным (FATAL_ERROR), `-DWITH_VPN=OFF` — явно выключает.
   Требуется libssh ≥ 0.9 (API `SSH_BIND_OPTIONS_IMPORT_KEY`,
   `ssh_pki_generate` — проверено против 0.10.x).
 

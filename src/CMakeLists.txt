@@ -130,10 +130,6 @@ set(generic_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/uint256.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/util.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/version.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/vpnproto.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/vpnnode.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/vpnclient.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/vpnssh.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/wallet.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/walletdb.cpp
 )
@@ -169,64 +165,91 @@ if (NOT BDB_FOUND)
     message(FATAL_ERROR "Unable to find ${BerkeleyDB_LIB_name} library in ${BerkeleyDB_LIBS} directory. Try to specify either library path via BerkeleyDB_LIBS or berkeley db root path via BerkeleyDB_ROOT variable. You can also use BerkeleyDB_LIB_name variable to provide alternative file name search for.")
 endif()
 
-# Set default root path for libssh (VPN marketplace transport)
-if (NOT Libssh_ROOT)
-set(Libssh_ROOT /usr)
-endif()
-
-# Auto-detect staged trees built by dependencies/libssh/build.sh
-if (NOT EXISTS ${Libssh_ROOT}/include/libssh/libssh.h)
-get_filename_component(LIBSSH_DEPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../dependencies/libssh ABSOLUTE)
-if (WIN32)
-file(GLOB LIBSSH_STAGED ${LIBSSH_DEPS_DIR}/*-w64-mingw32)
+# VPN marketplace support (libssh transport); optional at configure time
+if (DEFINED WITH_VPN)
+set(WITH_VPN_EXPLICIT ON)
 else()
-file(GLOB LIBSSH_STAGED ${LIBSSH_DEPS_DIR}/*-linux-gnu)
-endif()
-if (LIBSSH_STAGED)
-list(GET LIBSSH_STAGED 0 Libssh_ROOT)
-message(STATUS "libssh: using staged ${Libssh_ROOT}")
-endif()
+set(WITH_VPN ON)
+set(WITH_VPN_EXPLICIT OFF)
 endif()
 
-# Set default include path for libssh
-if (NOT Libssh_INC)
-set(Libssh_INC ${Libssh_ROOT}/include)
-endif()
+set(LIBSSH_FOUND OFF)
+set(LIBSSH_INCLUDE_DIRS "")
+if (WITH_VPN)
+    # Set default root path for libssh
+    if (NOT Libssh_ROOT)
+    set(Libssh_ROOT /usr)
+    endif()
 
-if (NOT EXISTS ${Libssh_INC}/libssh/libssh.h)
-    message(FATAL_ERROR "Unable to find libssh/libssh.h header file in ${Libssh_INC} directory. Install libssh-dev, or build the staged dependency (dependencies/libssh/setup.sh && dependencies/libssh/build.sh x86_64 linux-gnu), or pass -DLibssh_ROOT/-DLibssh_INC.")
-endif()
+    # Auto-detect staged trees built by dependencies/libssh/build.sh
+    if (NOT EXISTS ${Libssh_ROOT}/include/libssh/libssh.h)
+    get_filename_component(LIBSSH_DEPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../dependencies/libssh ABSOLUTE)
+    if (WIN32)
+    file(GLOB LIBSSH_STAGED ${LIBSSH_DEPS_DIR}/*-w64-mingw32)
+    else()
+    file(GLOB LIBSSH_STAGED ${LIBSSH_DEPS_DIR}/*-linux-gnu)
+    endif()
+    if (LIBSSH_STAGED)
+    list(GET LIBSSH_STAGED 0 Libssh_ROOT)
+    message(STATUS "libssh: using staged ${Libssh_ROOT}")
+    endif()
+    endif()
 
-# Set default library path for libssh
-if (NOT Libssh_LIBS)
-set(Libssh_LIBS ${Libssh_ROOT}/lib)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-# Workaround for linux distributions
-    execute_process (
-        COMMAND bash -c "test -d ${Libssh_LIBS}/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu && echo -n 'present' || echo -n 'absent'"
-        OUTPUT_VARIABLE dirPresent
-    )
-    if(dirPresent STREQUAL "present")
-        set(Libssh_LIBS ${Libssh_LIBS}/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu)
+    # Set default include path for libssh
+    if (NOT Libssh_INC)
+    set(Libssh_INC ${Libssh_ROOT}/include)
+    endif()
+
+    if (EXISTS ${Libssh_INC}/libssh/libssh.h)
+        set(LIBSSH_INCLUDE_DIRS ${Libssh_INC})
+        # Set default library path for libssh
+        if (NOT Libssh_LIBS)
+        set(Libssh_LIBS ${Libssh_ROOT}/lib)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Workaround for linux distributions
+            execute_process (
+                COMMAND bash -c "test -d ${Libssh_LIBS}/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu && echo -n 'present' || echo -n 'absent'"
+                OUTPUT_VARIABLE dirPresent
+            )
+            if(dirPresent STREQUAL "present")
+                set(Libssh_LIBS ${Libssh_LIBS}/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu)
+            endif()
+        endif()
+        endif()
+
+        # Set default library name for libssh
+        if (NOT Libssh_LIB_name)
+        set(Libssh_LIB_name libssh)
+        endif()
+
+        foreach(ext a so dylib lib)
+        if (EXISTS ${Libssh_LIBS}/${Libssh_LIB_name}.${ext})
+            list(APPEND ALL_LIBRARIES ${Libssh_LIBS}/${Libssh_LIB_name}.${ext})
+            set (LIBSSH_FOUND ON)
+            break()
+        endif()
+        endforeach()
+    endif()
+
+    if (NOT LIBSSH_FOUND)
+    if (WITH_VPN_EXPLICIT)
+        message(FATAL_ERROR "WITH_VPN=ON but libssh was not found. Install libssh-dev, build the staged dependency (dependencies/libssh/setup.sh && dependencies/libssh/build.sh x86_64 linux-gnu), or pass -DLibssh_ROOT/-DLibssh_INC. Use -DWITH_VPN=OFF to build without the VPN marketplace.")
+    else()
+        message(WARNING "libssh not found: building WITHOUT VPN marketplace support (vpn*.cpp excluded). Install libssh-dev or run dependencies/libssh/{setup.sh,build.sh} and re-run cmake to enable it, or pass -DWITH_VPN=ON to make libssh required.")
+        set(WITH_VPN OFF)
+    endif()
     endif()
 endif()
-endif()
 
-# Set default library name for libssh
-if (NOT Libssh_LIB_name)
-set(Libssh_LIB_name libssh)
-endif()
-
-foreach(ext a so dylib lib)
-if (EXISTS ${Libssh_LIBS}/${Libssh_LIB_name}.${ext})
-    list(APPEND ALL_LIBRARIES ${Libssh_LIBS}/${Libssh_LIB_name}.${ext})
-    set (LIBSSH_FOUND True)
-    break()
-endif()
-endforeach()
-
-if (NOT LIBSSH_FOUND)
-    message(FATAL_ERROR "Unable to find ${Libssh_LIB_name} library in ${Libssh_LIBS} directory. Try to specify either library path via Libssh_LIBS or libssh root path via Libssh_ROOT variable.")
+if (WITH_VPN)
+    list(APPEND ALL_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnproto.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnnode.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnclient.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/vpnssh.cpp
+    )
+else()
+    message(STATUS "VPN marketplace support disabled (WITH_VPN=OFF)")
 endif()
 
 # Disable useless targets
@@ -306,7 +329,7 @@ endif()
 set(CMAKE_EXE_LINKER_FLAGS ${ALL_LINKER_FLAGS} CACHE INTERNAL "")
 endif()
 
-target_include_directories(42d PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/json ${BerkeleyDB_INC} ${Libssh_INC} ${CMAKE_CURRENT_SOURCE_DIR}/additional/leveldb/helpers ${Boost_INCLUDE_DIRS})
+target_include_directories(42d PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/json ${BerkeleyDB_INC} ${LIBSSH_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/additional/leveldb/helpers ${Boost_INCLUDE_DIRS})
 
 target_link_libraries(42d ${ALL_LIBRARIES} OQS::oqs)
 
