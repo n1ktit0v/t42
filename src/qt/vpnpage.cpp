@@ -89,9 +89,9 @@ VpnPage::VpnPage(QWidget* parent)
     nrow1->addWidget(serveCheck);
     nrow1->addWidget(new QLabel(tr("Price, 42/day:"), nodeBox));
     priceSpin = new QDoubleSpinBox(nodeBox);
-    priceSpin->setRange(0.00000001, 1000000.0);
+    priceSpin->setRange(0.0, 1000000.0);
     priceSpin->setDecimals(8);
-    priceSpin->setValue(42.0);
+    priceSpin->setValue(0.0);
     nrow1->addWidget(priceSpin);
     nrow1->addWidget(new QLabel(tr("Ctrl port:"), nodeBox));
     ctrlPortEdit = new QLineEdit("4243", nodeBox);
@@ -136,7 +136,22 @@ VpnPage::VpnPage(QWidget* parent)
 
 void VpnPage::setModel(WalletModel* model)
 {
+    if (walletModel && walletModel->getAddressTableModel())
+    {
+        disconnect(walletModel->getAddressTableModel(), SIGNAL(rowsInserted(QModelIndex,int,int)), this, SLOT(onAddressBookChanged()));
+        disconnect(walletModel->getAddressTableModel(), SIGNAL(dataChanged(QModelIndex,QModelIndex)), this, SLOT(onAddressBookChanged()));
+    }
     walletModel = model;
+    if (walletModel)
+    {
+        connect(walletModel->getAddressTableModel(), SIGNAL(rowsInserted(QModelIndex,int,int)), this, SLOT(onAddressBookChanged()));
+        connect(walletModel->getAddressTableModel(), SIGNAL(dataChanged(QModelIndex,QModelIndex)), this, SLOT(onAddressBookChanged()));
+        refreshAddressCombos();
+    }
+}
+
+void VpnPage::onAddressBookChanged()
+{
     refreshAddressCombos();
 }
 
@@ -337,9 +352,14 @@ void VpnPage::onNodeToggle()
         QMessageBox::warning(this, tr("VPN"), tr("Receive address is not in this wallet"));
         return;
     }
+    if (priceSpin->value() <= 0.0)
+    {
+        QMessageBox::warning(this, tr("VPN"), tr("Price must be greater than 0"));
+        return;
+    }
     CVpnNodeConfig cfg;
     cfg.nCtrlPort = (uint16_t)ctrlPortEdit->text().toInt();
-    cfg.nPricePerDay = (int64_t)(priceSpin->value() * COIN);
+    cfg.nPricePerDay = (int64_t)(priceSpin->value() * COIN + 0.5);
     cfg.nodeKeyID = nodeKeyID;
     cfg.strStateFile = (GetDataDir() / "vpn_sessions.dat").string();
 
