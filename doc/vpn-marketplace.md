@@ -144,7 +144,7 @@ sshd/аккаунтов) разрешает только forwarding-каналы
 
 Сборка libssh (по шаблону `dependencies/`):
 
-- `dependencies/libssh/setup.sh` — клонирует `libssh-0.10.6`;
+- `dependencies/libssh/setup.sh` — клонирует `libssh-0.11.2`;
 - `dependencies/libssh/build.sh x86_64 w64-mingw32` — статическая сборка
   (llvm-mingw, OpenSSL из `dependencies/openssl/<cross>`) в
   `dependencies/libssh/x86_64-w64-mingw32`;
@@ -155,8 +155,9 @@ sshd/аккаунтов) разрешает только forwarding-каналы
   `dependencies/libssh/<cross>` (авто-детект) — сборка идёт **без** VPN
   (`src/vpn*.cpp` исключаются, в логе WARNING); `-DWITH_VPN=ON` делает
   libssh обязательным (FATAL_ERROR), `-DWITH_VPN=OFF` — явно выключает.
-  Требуется libssh ≥ 0.9 (API `SSH_BIND_OPTIONS_IMPORT_KEY`,
-  `ssh_pki_generate` — проверено против 0.10.x).
+  Требуется libssh ≥ 0.11 (API 0.11: 3-arg `ssh_pki_generate`,
+  2-arg `ssh_pki_export_pubkey_base64`, `ssh_message_auth_publickey`;
+  в `vpnssh.h` есть compile-time проверка по `LIBSSH_VERSION_MAJOR/MINOR`).
 
 Дальше: (5) юридический дисклеймер для операторов нод — открытый вопрос;
 затем IRC-дискавери анонсов (PRIVMSG в dedicated-kanal, правила анти-спама
