@@ -103,17 +103,40 @@ sshd/аккаунтов) разрешает только forwarding-каналы
 Клиентская сторона: SOCKS5 на `127.0.0.1:1080` (loopback), в проводе —
 только SSH.
 
-## 3. Что реализовано сейчас / что дальше
+## 3. Транспорт (libssh) и сборка
 
-Сейчас (ветка `vibe/vpn-marketplace-proto-81fcea`):
+Реализовано (ветка `vibe/vpn-marketplace-proto-81fcea`):
 
 - `src/vpnproto.{h,cpp}` — структуры, сериализация, подписи, валидация,
-  base64, кадрирование; добавлен в `src/CMakeLists.txt`;
-- эта спецификация.
+  base64, кадрирование;
+- `src/vpnnet.h` — кроссплатформенные сокет-хелперы ( поверх `compat.h`);
+- `src/vpnnode.{h,cpp}` — нода: реестр сессий (persistence в state-файл),
+  одноразовые nonce, обработчики HELLO/AUTH, привязка оплаты через
+  интерфейс `CVpnPaymentSource` (реализация на CWallet — в wallet-glue);
+- `src/vpnclient.{h,cpp}` — клиент: handshake HELLO→CHALLENGE→AUTH→RESULT
+  через интерфейс `CVpnSigner`;
+- `src/vpnssh.{h,cpp}` — libssh-транспорт: `CVpnSshServer` (встроенный SSH-
+  сервер ноды: только pubkey-auth по активной сессии, только direct-tcpip,
+  shell/exec запрещены; host key — ed25519, генерируется и хранится в
+  state-файле) и `CVpnSshTunnel` (клиент: SSH + SOCKS5 на loopback,
+  каждый CONNECT → direct-tcpip).
 
-Дальше по порядку: (3) интеграция libssh в сборку MinGW; (4) GUI вкладок
-обеих ролей (таблица нод/галочка/адрес/«Подключить» у клиента; «раздавать
-VPN», цена, адрес приёма, pending-сессии у ноды); (5) юридический дисклеймер
+Сборка libssh (по шаблону `dependencies/`):
+
+- `dependencies/libssh/setup.sh` — клонирует `libssh-0.10.6`;
+- `dependencies/libssh/build.sh x86_64 w64-mingw32` — статическая сборка
+  (llvm-mingw, OpenSSL из `dependencies/openssl/<cross>`) в
+  `dependencies/libssh/x86_64-w64-mingw32`;
+- CMake: обе цели (`42d`, `42-qt`) ищут libssh через `Libssh_ROOT`
+  (include `libssh/libssh.h` + `libssh.{a,lib,so}`), по умолчанию `/usr`;
+  для Windows cross-build: `-DLibssh_ROOT=<repo>/dependencies/libssh/x86_64-w64-mingw32`.
+  Требуется libssh ≥ 0.9 (API `SSH_BIND_OPTIONS_IMPORT_KEY`,
+  `ssh_pki_generate` — проверено против 0.10.x).
+
+Дальше по порядку: (4) GUI вкладок обеих ролей (таблица нод/галочка/адрес/
+«Подключить» у клиента; «раздавать VPN», цена, адрес приёма, pending-сессии
+у ноды) + wallet-glue (`CVpnPaymentSource`/`CVpnSigner`/`CVpnAddressCodec`
+поверх CWallet, ed25519-ключи в wallet.dat); (5) юридический дисклеймер
 для операторов нод — открытый вопрос.
 
 Отк deferred: TUN-режим (wintun + tun2socks + UAC + маршруты), Xray/Reality,

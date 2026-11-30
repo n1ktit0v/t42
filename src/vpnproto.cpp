@@ -20,7 +20,7 @@ const std::string VPN_ANNOUNCE_PREFIX = "vpn42a1.";
 // does not depend on util.h
 static const char* pszB64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-static std::string B64Encode(const unsigned char* p, size_t len)
+static std::string B64Encode(const unsigned char* p, size_t len) // NOLINT
 {
     std::string out;
     out.reserve(((len + 2) / 3) * 4);
@@ -37,7 +37,7 @@ static std::string B64Encode(const unsigned char* p, size_t len)
     return out;
 }
 
-static bool B64Decode(const std::string& str, std::vector<unsigned char>& vchOut)
+static bool B64Decode(const std::string& str, std::vector<unsigned char>& vchOut) // NOLINT
 {
     static signed char decode[256];
     static bool fInit = false;
@@ -86,6 +86,21 @@ static bool B64Decode(const std::string& str, std::vector<unsigned char>& vchOut
             vchOut.push_back((unsigned char)(v & 0xFF));
     }
     return true;
+}
+
+std::string VpnB64Encode(const unsigned char* p, size_t len)
+{
+    return B64Encode(p, len);
+}
+
+std::string VpnB64Encode(const std::vector<unsigned char>& vch)
+{
+    return B64Encode(vch.empty() ? NULL : &vch[0], vch.size());
+}
+
+bool VpnB64Decode(const std::string& str, std::vector<unsigned char>& vchOut)
+{
+    return B64Decode(str, vchOut);
 }
 
 bool IsValidSessionKey(const std::vector<unsigned char>& vchKey)

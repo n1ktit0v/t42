@@ -81,6 +81,20 @@ public:
     {
         return !(a == b);
     }
+    friend bool operator<(const CVpnOutPoint& a, const CVpnOutPoint& b)
+    {
+        return (a.hash < b.hash || (a.hash == b.hash && a.n < b.n));
+    }
+};
+
+/** Address codec (base58check 42-address <-> CKeyID), implemented by the
+ * wallet glue so that the protocol layer stays free of base58.h/script.h. */
+class CVpnAddressCodec
+{
+public:
+    virtual ~CVpnAddressCodec() {}
+    virtual bool DecodeAddress(const std::string& strAddress, CKeyID& keyIDOut) = 0;
+    virtual std::string EncodeAddress(const CKeyID& keyID) = 0;
 };
 
 /**
@@ -250,6 +264,9 @@ bool VerifyChallengeSignature(const uint256& nonceServer,
 
 bool IsValidSessionKey(const std::vector<unsigned char>& vchKey);
 bool IsPlausibleAddress(const std::string& strAddress);
+std::string VpnB64Encode(const unsigned char* p, size_t len);
+std::string VpnB64Encode(const std::vector<unsigned char>& vch);
+bool VpnB64Decode(const std::string& str, std::vector<unsigned char>& vchOut);
 
 // control-channel frame: [uint32 size][uint8 type][serialized message],
 // where size counts the type byte + payload
