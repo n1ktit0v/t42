@@ -16,7 +16,14 @@
 #include "vpnnet.h"
 
 // libssh >= 0.11 changed a few signatures (ssh_pki_generate, pubkey base64
-// export, auth message accessor); wrap them so both API generations compile
+// export, auth message accessor); wrap them so both API generations compile.
+// LIBSSH_VERSION_INT lives in <libssh/version.h>, which libssh.h does not
+// always include - pull it in when present
+#if defined(__has_include)
+#if __has_include(<libssh/version.h>)
+#include <libssh/version.h>
+#endif
+#endif
 #ifndef LIBSSH_VERSION_INT
 #define LIBSSH_VERSION_INT 0
 #endif
