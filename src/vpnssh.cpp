@@ -4,8 +4,46 @@
 
 #include "vpnssh.h"
 
+#include "vpnproto.h"
+
 #include <cstdio>
 #include <cstring>
+
+static uint32_t VpnBe32(const unsigned char* p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+std::string VpnEd25519RawToBlobB64(const std::vector<unsigned char>& vchRaw)
+{
+    if (vchRaw.size() != VPN_SESSION_KEY_LEN)
+        return std::string();
+    const char* type = "ssh-ed25519";
+    std::vector<unsigned char> blob;
+    blob.reserve(8 + 11 + VPN_SESSION_KEY_LEN);
+    blob.push_back(0); blob.push_back(0); blob.push_back(0); blob.push_back(11);
+    blob.insert(blob.end(), type, type + 11);
+    blob.push_back(0); blob.push_back(0); blob.push_back(0); blob.push_back((unsigned char)VPN_SESSION_KEY_LEN);
+    blob.insert(blob.end(), vchRaw.begin(), vchRaw.end());
+    return VpnB64Encode(blob);
+}
+
+bool VpnEd25519BlobB64ToRaw(const std::string& strBlobB64, std::vector<unsigned char>& vchRawOut)
+{
+    std::vector<unsigned char> blob;
+    if (!VpnB64Decode(strBlobB64, blob) || blob.size() < 8)
+        return false;
+    uint32_t typeLen = VpnBe32(&blob[0]);
+    if (typeLen != 11 || blob.size() < 4 + typeLen + 4)
+        return false;
+    if (memcmp(&blob[4], "ssh-ed25519", 11) != 0)
+        return false;
+    uint32_t keyLen = VpnBe32(&blob[4 + typeLen]);
+    if (keyLen != VPN_SESSION_KEY_LEN || blob.size() != 8 + typeLen + keyLen)
+        return false;
+    vchRawOut.assign(blob.begin() + 8 + typeLen, blob.end());
+    return true;
+}
 
 #ifndef WIN32
 #include <netdb.h>

@@ -349,7 +349,10 @@ if (WITH_VPN)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/vpnnode.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/vpnclient.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/vpnssh.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/vpnwallet.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/qt/vpnpage.cpp
     )
+    list(APPEND ALL_DEFINITIONS WITH_VPN)
 else()
     message(STATUS "VPN marketplace support disabled (WITH_VPN=OFF)")
 endif()

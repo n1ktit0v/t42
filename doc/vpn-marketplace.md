@@ -119,7 +119,28 @@ sshd/аккаунтов) разрешает только forwarding-каналы
   сервер ноды: только pubkey-auth по активной сессии, только direct-tcpip,
   shell/exec запрещены; host key — ed25519, генерируется и хранится в
   state-файле) и `CVpnSshTunnel` (клиент: SSH + SOCKS5 на loopback,
-  каждый CONNECT → direct-tcpip).
+  каждый CONNECT → direct-tcpip). Плюс хелперы
+  `VpnEd25519RawToBlobB64`/`VpnEd25519BlobB64ToRaw` (raw 32-байтный ключ на
+  проводе ↔ base64 SSH wire blob, по которому ключат реестр на ноде).
+
+**Шаг 4 — wallet-glue + GUI:**
+
+- `src/vpnwallet.{h,cpp}` — реализации интерфейсов поверх CWallet:
+  `CVpnWalletAddressCodec` (base58check), `CVpnWalletSigner` (SignCompact),
+  `CVpnWalletPaymentSource` (скан `mapWallet`: подтверждённые непотраченные
+  выходы на адрес ноды, профинансированные от адреса плательщика, максимум,
+  с учётом consumed-множества); `VpnGetOrCreateSessionKey` — ed25519-ключ
+  на ноду, приватная часть (OpenSSH base64) хранится в **wallet.dat**
+  (`CWallet::mapVpnKeys`, запись `"vpnkey"` в `walletdb.cpp`).
+- `src/qt/vpnpage.{h,cpp}` + проводка в `bitcoingui` (под `#ifdef WITH_VPN`):
+  вкладка VPN — клиент (таблица нод с чекбоксом, адрес плательщика,
+  Connect/Disconnect, статус SOCKS5 127.0.0.1:1080) и нода (serve-чекбокс,
+  цена, порты, адрес приёма, таблица pending-сессий). UI строится в коде.
+- `init.cpp` (под `#ifdef WITH_VPN`): роль ноды из CLI —
+  `-vpnserve=1 -vpnprice=<42/день> -vpnaddress=<адрес> -vpnctrlport=4243 -vpnsshport=2222`;
+  state: `vpn_sessions.dat`, host key: `vpn_hostkey` в datadir.
+- CMake: при `WITH_VPN` добавляется дефайн `WITH_VPN` и исходники
+  `vpnwallet.cpp` (обе цели) + `qt/vpnpage.cpp` (GUI).
 
 Сборка libssh (по шаблону `dependencies/`):
 
@@ -137,11 +158,9 @@ sshd/аккаунтов) разрешает только forwarding-каналы
   Требуется libssh ≥ 0.9 (API `SSH_BIND_OPTIONS_IMPORT_KEY`,
   `ssh_pki_generate` — проверено против 0.10.x).
 
-Дальше по порядку: (4) GUI вкладок обеих ролей (таблица нод/галочка/адрес/
-«Подключить» у клиента; «раздавать VPN», цена, адрес приёма, pending-сессии
-у ноды) + wallet-glue (`CVpnPaymentSource`/`CVpnSigner`/`CVpnAddressCodec`
-поверх CWallet, ed25519-ключи в wallet.dat); (5) юридический дисклеймер
-для операторов нод — открытый вопрос.
+Дальше: (5) юридический дисклеймер для операторов нод — открытый вопрос;
+затем IRC-дискавери анонсов (PRIVMSG в dedicated-kanal, правила анти-спама
+уже в §1), дисковери по P2P как альтернатива, SOL/MEMO-оплата, TUN-режим.
 
 Отк deferred: TUN-режим (wintun + tun2socks + UAC + маршруты), Xray/Reality,
 оплата SOL-токеном 42 с MEMO (вариант B — опрос API explorer по HTTPS;

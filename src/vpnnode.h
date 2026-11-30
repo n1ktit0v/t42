@@ -62,6 +62,8 @@ public:
     void CleanupExpired(int64_t nNow);
     bool Save(const std::string& strPath) const;
     bool Load(const std::string& strPath);
+    // snapshot for UI: (base64 blob pubkey, paid_until) pairs
+    std::vector<std::pair<std::string, int64_t> > GetSessions() const;
 
 private:
     mutable std::mutex cs;
