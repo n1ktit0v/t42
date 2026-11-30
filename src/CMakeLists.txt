@@ -130,6 +130,7 @@ set(generic_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/uint256.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/util.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/version.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/vpnproto.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/wallet.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/walletdb.cpp
 )
