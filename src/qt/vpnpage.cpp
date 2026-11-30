@@ -151,7 +151,7 @@ void VpnPage::refreshAddressCombos()
     AddressTableModel* atm = walletModel->getAddressTableModel();
     for (int row = 0; row < atm->rowCount(QModelIndex()); row++)
     {
-        QString addr = atm->data(atm->index(row, AddressTableModel::Address, QModelIndex())).toString();
+        QString addr = atm->data(atm->index(row, AddressTableModel::Address, QModelIndex()), Qt::DisplayRole).toString();
         payAddressCombo->addItem(addr);
         nodeAddressCombo->addItem(addr);
     }
