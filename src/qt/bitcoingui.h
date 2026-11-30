@@ -15,6 +15,7 @@ class SendCoinsDialog;
 class SignVerifyMessageDialog;
 class SecondAuthDialog;
 class MultisigDialog;
+class VpnPage;
 class Notificator;
 class RPCConsole;
 class AboutDialog;
@@ -73,6 +74,7 @@ private:
     SignVerifyMessageDialog *signVerifyMessageDialog;
     SecondAuthDialog *secondAuthDialog;
     MultisigDialog *multisigPage;
+    VpnPage *vpnPage;
 
     QLabel *labelEncryptionIcon;
     QLabel *labelConnectionsIcon;
@@ -92,6 +94,7 @@ private:
     QAction *verifyMessageAction;
     QAction *secondAuthAction;
     QAction *multisigAction;
+    QAction *vpnAction;
     QAction *aboutAction;
     QAction *receiveCoinsAction;
     QAction *optionsAction;
@@ -156,6 +159,7 @@ public slots:
     void handleURI(QString strURI);
 
     void gotoMultisigPage();
+    void gotoVpnPage();
 
 private slots:
     /** Switch to overview (home) page */

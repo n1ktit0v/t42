@@ -78,4 +78,11 @@ private:
 // bidirectional pipe between an SSH channel and a plain socket
 void VpnPipeChannelSocket(ssh_channel ch, SOCKET s, const std::atomic<bool>& fStop);
 
+// ed25519 raw 32-byte pubkey <-> base64 of the SSH wire pubkey blob
+// ("ssh-ed25519" string + 32-byte key, length-prefixed); the blob form is
+// what libssh's ssh_pki_export_pubkey_base64 produces and what the node
+// session registry is keyed by
+std::string VpnEd25519RawToBlobB64(const std::vector<unsigned char>& vchRaw);
+bool VpnEd25519BlobB64ToRaw(const std::string& strBlobB64, std::vector<unsigned char>& vchRawOut);
+
 #endif

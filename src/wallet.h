@@ -117,6 +117,12 @@ public:
 
     std::map<CBitcoinAddress, std::string> mapAddressBook;
 
+    // VPN marketplace: per-node ed25519 session keys (OpenSSH private key,
+    // base64) stored in wallet.dat, one key per node host
+    std::map<std::string, std::string> mapVpnKeys;
+    bool SetVpnKey(const std::string& strNode, const std::string& strPrivKeyB64);
+    bool GetVpnKey(const std::string& strNode, std::string& strPrivKeyB64) const;
+
     CPubKey vchDefaultKey;
     int64_t nTimeFirstKey;
 

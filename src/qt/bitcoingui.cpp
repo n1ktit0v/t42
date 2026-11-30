@@ -29,6 +29,9 @@
 #include "interface.h"
 #include "rpcconsole.h"
 #include "mintingview.h"
+#ifdef WITH_VPN
+#include "vpnpage.h"
+#endif
 
 #ifdef Q_OS_MAC
 #include "macdockiconhandler.h"
@@ -80,6 +83,8 @@ BitcoinGUI::BitcoinGUI(QWidget *parent):
     signVerifyMessageDialog(0),
     secondAuthDialog(0),
     multisigPage(0),
+    vpnPage(0),
+    vpnAction(0),
     encryptWalletAction(0),
     lockWalletAction(0),
     unlockWalletAction(0),
@@ -142,6 +147,9 @@ BitcoinGUI::BitcoinGUI(QWidget *parent):
     secondAuthDialog = new SecondAuthDialog(0);
 
     multisigPage = new MultisigDialog(0);
+#ifdef WITH_VPN
+    vpnPage = new VpnPage(this);
+#endif
 
     centralWidget = new QStackedWidget(this);
     centralWidget->addWidget(overviewPage);
@@ -150,6 +158,9 @@ BitcoinGUI::BitcoinGUI(QWidget *parent):
     centralWidget->addWidget(addressBookPage);
     centralWidget->addWidget(receiveCoinsPage);
     centralWidget->addWidget(sendCoinsPage);
+#ifdef WITH_VPN
+    centralWidget->addWidget(vpnPage);
+#endif
     setCentralWidget(centralWidget);
 
     // Create status bar
@@ -284,6 +295,13 @@ void BitcoinGUI::createActions()
     multisigAction = new QAction(QIcon(":/icons/send"), tr("Multisig"), this);
     multisigAction->setStatusTip(tr("Open window for working with multisig addresses"));
     tabGroup->addAction(multisigAction);
+#ifdef WITH_VPN
+    vpnAction = new QAction(QIcon(":/icons/send"), tr("&VPN"), this);
+    vpnAction->setToolTip(tr("VPN marketplace: connect via a node or serve VPN for 42"));
+    vpnAction->setCheckable(true);
+    vpnAction->setShortcut(QKeySequence(Qt::ALT + Qt::Key_7));
+    tabGroup->addAction(vpnAction);
+#endif
 
     connect(overviewAction, SIGNAL(triggered()), this, SLOT(showNormalIfMinimized()));
     connect(overviewAction, SIGNAL(triggered()), this, SLOT(gotoOverviewPage()));
@@ -299,6 +317,10 @@ void BitcoinGUI::createActions()
     connect(addressBookAction, SIGNAL(triggered()), this, SLOT(gotoAddressBookPage()));
     connect(multisigAction, SIGNAL(triggered()), this, SLOT(showNormalIfMinimized()));
     connect(multisigAction, SIGNAL(triggered()), this, SLOT(gotoMultisigPage()));
+#ifdef WITH_VPN
+    connect(vpnAction, SIGNAL(triggered()), this, SLOT(showNormalIfMinimized()));
+    connect(vpnAction, SIGNAL(triggered()), this, SLOT(gotoVpnPage()));
+#endif
 
     quitAction = new QAction(QIcon(":/icons/quit"), tr("E&xit"), this);
     quitAction->setStatusTip(tr("Quit application"));
@@ -421,6 +443,9 @@ void BitcoinGUI::createToolBars()
     toolbar->addAction(historyAction);
     toolbar->addAction(mintingAction);
     toolbar->addAction(addressBookAction);
+#ifdef WITH_VPN
+    toolbar->addAction(vpnAction);
+#endif
     toolbar->setMovable(false);
 	toolbar->setIconSize(QSize(32, 32));
     
@@ -490,6 +515,10 @@ void BitcoinGUI::setWalletModel(WalletModel *walletModel)
         signVerifyMessageDialog->setModel(walletModel);
         secondAuthDialog->setModel(walletModel);
         multisigPage->setModel(walletModel);
+#ifdef WITH_VPN
+        if (vpnPage)
+            vpnPage->setModel(walletModel);
+#endif
 
         setEncryptionStatus(walletModel->getEncryptionStatus());
         connect(walletModel, SIGNAL(encryptionStatusChanged(int)), this, SLOT(setEncryptionStatus(int)));
@@ -963,6 +992,14 @@ void BitcoinGUI::gotoMultisigPage()
     multisigPage->raise();
     multisigPage->activateWindow();
 }
+
+#ifdef WITH_VPN
+void BitcoinGUI::gotoVpnPage()
+{
+    vpnAction->setChecked(true);
+    centralWidget->setCurrentWidget(vpnPage);
+}
+#endif
 
 void BitcoinGUI::dragEnterEvent(QDragEnterEvent *event)
 {

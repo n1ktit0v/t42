@@ -59,6 +59,12 @@ void CVpnSessionRegistry::CleanupExpired(int64_t nNow)
     }
 }
 
+std::vector<std::pair<std::string, int64_t> > CVpnSessionRegistry::GetSessions() const
+{
+    std::lock_guard<std::mutex> lock(cs);
+    return std::vector<std::pair<std::string, int64_t> >(mapSessions.begin(), mapSessions.end());
+}
+
 bool CVpnSessionRegistry::Save(const std::string& strPath) const
 {
     if (strPath.empty())

@@ -35,6 +35,12 @@ bool CWalletDB::EraseName(const std::string& strAddress)
     return Erase(make_pair(std::string("name"), strAddress));
 }
 
+bool CWalletDB::WriteVpnKey(const std::string& strNode, const std::string& strPrivKeyB64)
+{
+    nWalletDBUpdated++;
+    return Write(make_pair(std::string("vpnkey"), strNode), strPrivKeyB64);
+}
+
 bool CWalletDB::WriteTx(uint256 hash, const CWalletTx &wtx)
 {
     nWalletDBUpdated++;
@@ -387,6 +393,13 @@ ReadKeyValue(CWallet* pwallet, CDataStream& ssKey, CDataStream& ssValue,
             std::string strAddress;
             ssKey >> strAddress;
             ssValue >> pwallet->mapAddressBook[CBitcoinAddress(strAddress)];
+        }
+        else if (strType == "vpnkey")
+        {
+            std::string strNode, strPrivKeyB64;
+            ssKey >> strNode;
+            ssValue >> strPrivKeyB64;
+            pwallet->mapVpnKeys[strNode] = strPrivKeyB64;
         }
         else if (strType == "tx")
         {
