@@ -15,6 +15,42 @@
 
 #include "vpnnet.h"
 
+// libssh >= 0.11 changed a few signatures (ssh_pki_generate, pubkey base64
+// export, auth message accessor); wrap them so both API generations compile
+#ifndef LIBSSH_VERSION_INT
+#define LIBSSH_VERSION_INT 0
+#endif
+
+inline ssh_key VpnPkiGenerateEd25519()
+{
+#if LIBSSH_VERSION_INT >= 0x000B00
+    ssh_key key = NULL;
+    if (ssh_pki_generate(SSH_KEYTYPE_ED25519, 0, &key) != SSH_OK)
+        return NULL;
+    return key;
+#else
+    return ssh_pki_generate(SSH_KEYTYPE_ED25519, 0);
+#endif
+}
+
+inline int VpnPkiExportPubKeyBase64(const ssh_key key, char** b64Out)
+{
+#if LIBSSH_VERSION_INT >= 0x000B00
+    return ssh_pki_export_pubkey_base64(key, b64Out);
+#else
+    return ssh_pki_export_pubkey_base64(key, NULL, b64Out);
+#endif
+}
+
+inline ssh_key VpnMessageAuthPubKey(ssh_message msg)
+{
+#if LIBSSH_VERSION_INT >= 0x000B00
+    return (ssh_key)ssh_message_auth_publickey(msg);
+#else
+    return ssh_message_auth_pubkey_key(msg);
+#endif
+}
+
 /**
  * SSH transport for the VPN marketplace (libssh).
  *

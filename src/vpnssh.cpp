@@ -146,7 +146,7 @@ bool CVpnSshServer::Start(const std::string& strBindAddr, uint16_t nPort,
     }
     else
     {
-        hostkey = ssh_pki_generate(SSH_KEYTYPE_ED25519, 0);
+        hostkey = VpnPkiGenerateEd25519();
         if (hostkey == NULL ||
             ssh_pki_export_privkey_file(hostkey, NULL, NULL, NULL, strHostKeyFile.c_str()) != SSH_OK)
         {
@@ -228,10 +228,10 @@ void CVpnSshServer::HandleSession(ssh_session session)
         {
             if (sub == SSH_AUTH_METHOD_PUBLICKEY)
             {
-                ssh_key key = ssh_message_auth_pubkey_key(msg);
+                ssh_key key = VpnMessageAuthPubKey(msg);
                 bool fOk = false;
                 char* b64 = NULL;
-                if (key != NULL && ssh_pki_export_pubkey_base64(key, NULL, &b64) == SSH_OK && b64 != NULL)
+                if (key != NULL && VpnPkiExportPubKeyBase64(key, &b64) == SSH_OK && b64 != NULL)
                 {
                     fOk = authorizer_ ? authorizer_(b64) : false;
                     ssh_string_free_char(b64);

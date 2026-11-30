@@ -114,13 +114,13 @@ bool VpnGetOrCreateSessionKey(CWallet* pwallet, const std::string& strNode,
     std::string strPrivB64;
     if (!pwallet->GetVpnKey(strNode, strPrivB64))
     {
-        ssh_key key = ssh_pki_generate(SSH_KEYTYPE_ED25519, 0);
+        ssh_key key = VpnPkiGenerateEd25519();
         if (key == NULL)
             return false;
         char* privB64 = NULL;
         char* pubB64 = NULL;
         bool fOk = ssh_pki_export_privkey_base64(key, NULL, NULL, NULL, &privB64) == SSH_OK && privB64 != NULL &&
-                   ssh_pki_export_pubkey_base64(key, NULL, &pubB64) == SSH_OK && pubB64 != NULL;
+                   VpnPkiExportPubKeyBase64(key, &pubB64) == SSH_OK && pubB64 != NULL;
         if (fOk)
         {
             strPrivB64 = privB64;
@@ -143,7 +143,7 @@ bool VpnGetOrCreateSessionKey(CWallet* pwallet, const std::string& strNode,
         if (ssh_pki_import_privkey_base64(strPrivB64.c_str(), NULL, NULL, NULL, &key) != SSH_OK || key == NULL)
             return false;
         char* pubB64 = NULL;
-        bool fOk = ssh_pki_export_pubkey_base64(key, NULL, &pubB64) == SSH_OK && pubB64 != NULL &&
+        bool fOk = VpnPkiExportPubKeyBase64(key, &pubB64) == SSH_OK && pubB64 != NULL &&
                    VpnEd25519BlobB64ToRaw(pubB64, vchPubKeyRaw) && IsValidSessionKey(vchPubKeyRaw);
         if (pubB64 != NULL)
             ssh_string_free_char(pubB64);
