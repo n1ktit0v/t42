@@ -15,47 +15,34 @@
 
 #include "vpnnet.h"
 
-// libssh >= 0.11 changed a few signatures (ssh_pki_generate, pubkey base64
-// export, auth message accessor); wrap them so both API generations compile.
-// LIBSSH_VERSION_INT lives in <libssh/version.h>, which libssh.h does not
-// always include - pull it in when present
+// The VPN transport targets the libssh >= 0.11 API (ssh_pki_generate with
+// out-param, 2-arg ssh_pki_export_pubkey_base64, ssh_message_auth_publickey).
+// Pull in <libssh/version.h> when present and fail loudly on older libssh.
 #if defined(__has_include)
 #if __has_include(<libssh/version.h>)
 #include <libssh/version.h>
 #endif
 #endif
-#ifndef LIBSSH_VERSION_INT
-#define LIBSSH_VERSION_INT 0
+#if defined(LIBSSH_VERSION_MAJOR) && (LIBSSH_VERSION_MAJOR < 1 && LIBSSH_VERSION_MINOR < 11)
+#error "VPN marketplace requires libssh >= 0.11 (see dependencies/libssh)"
 #endif
 
 inline ssh_key VpnPkiGenerateEd25519()
 {
-#if LIBSSH_VERSION_INT >= 0x000B00
     ssh_key key = NULL;
     if (ssh_pki_generate(SSH_KEYTYPE_ED25519, 0, &key) != SSH_OK)
         return NULL;
     return key;
-#else
-    return ssh_pki_generate(SSH_KEYTYPE_ED25519, 0);
-#endif
 }
 
 inline int VpnPkiExportPubKeyBase64(const ssh_key key, char** b64Out)
 {
-#if LIBSSH_VERSION_INT >= 0x000B00
     return ssh_pki_export_pubkey_base64(key, b64Out);
-#else
-    return ssh_pki_export_pubkey_base64(key, NULL, b64Out);
-#endif
 }
 
 inline ssh_key VpnMessageAuthPubKey(ssh_message msg)
 {
-#if LIBSSH_VERSION_INT >= 0x000B00
     return (ssh_key)ssh_message_auth_publickey(msg);
-#else
-    return ssh_message_auth_pubkey_key(msg);
-#endif
 }
 
 /**
