@@ -45,6 +45,7 @@ private slots:
     void onDisconnect();
     void onNodeToggle();
     void onPoll();
+    void onAddressBookChanged();
 
 private:
     void refreshNodeTable();

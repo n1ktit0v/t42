@@ -414,6 +414,9 @@ void BitcoinGUI::createMenuBar()
     file->addAction(verifyMessageAction);
     file->addAction(secondAuthAction);
     file->addAction(multisigAction);
+#ifdef WITH_VPN
+    file->addAction(vpnAction);
+#endif
     file->addSeparator();
     file->addAction(quitAction);
 
