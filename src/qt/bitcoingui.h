@@ -159,7 +159,9 @@ public slots:
     void handleURI(QString strURI);
 
     void gotoMultisigPage();
+#ifdef WITH_VPN
     void gotoVpnPage();
+#endif
 
 private slots:
     /** Switch to overview (home) page */
