@@ -2980,6 +2980,23 @@ bool CWallet::SetAddressBookName(const CTxDestination& address, const std::strin
     return SetAddressBookName(CBitcoinAddress(address), strName);
 }
 
+bool CWallet::SetVpnKey(const std::string& strNode, const std::string& strPrivKeyB64)
+{
+    LOCK(cs_wallet);
+    mapVpnKeys[strNode] = strPrivKeyB64;
+    return CWalletDB(strWalletFile, "r+").WriteVpnKey(strNode, strPrivKeyB64);
+}
+
+bool CWallet::GetVpnKey(const std::string& strNode, std::string& strPrivKeyB64) const
+{
+    LOCK(cs_wallet);
+    std::map<std::string, std::string>::const_iterator it = mapVpnKeys.find(strNode);
+    if (it == mapVpnKeys.end())
+        return false;
+    strPrivKeyB64 = it->second;
+    return true;
+}
+
 CBitcoinAddress ResolveFalconScriptAddress(const CWallet* pwallet, const CBitcoinAddress& address)
 {
     if (!pwallet || !address.IsValid() || !address.IsScript())
