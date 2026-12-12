@@ -346,9 +346,26 @@ bool CVpnSshTunnel::StartSocks5(const std::string& strAddr, uint16_t nPort)
     return true;
 }
 
+bool CVpnSshTunnel::ConnectViaTls(const std::string& strHost, uint16_t nTlsPort, const std::string& strTlsCertFp,
+                                 const std::string& strPrivKeyB64)
+{
+    // local loopback relay: libssh talks plain TCP to 127.0.0.1:relay,
+    // the relay carries everything inside TLS to the node (SNI = host, so the
+    // node routes it to the SSH target port)
+    if (!tlsRelay_.Start(strHost, nTlsPort, strHost, strTlsCertFp))
+        return false;
+    if (!Connect("127.0.0.1", tlsRelay_.LocalPort(), strPrivKeyB64))
+    {
+        tlsRelay_.Stop();
+        return false;
+    }
+    return true;
+}
+
 void CVpnSshTunnel::Stop()
 {
     fStop_ = true;
+    tlsRelay_.Stop();
     if (sSocksListen_ != INVALID_SOCKET)
         VpnCloseSocket(sSocksListen_);
     if (socksThread_.joinable())

@@ -110,6 +110,8 @@ public:
     std::string strAddress;      // 42 payment address of the node operator
     std::string strHost;         // ipv4 or hostname of the SSH endpoint
     uint16_t nPort;              // SSH port
+    uint16_t nTlsPort;            // TLS camouflage port (0 = off); SNI "…-ctl" routes to the control channel
+    std::string strTlsCertFp;     // base64(SHA256(DER of the node TLS cert)); empty = off
     int64_t nPricePerDay;        // koinu per day
     std::string strLocation;     // short free-form label, e.g. "RU/Moscow"
     int64_t nTime;               // announcement time, unix seconds
@@ -117,13 +119,15 @@ public:
     uint256 nonce;               // unique per announcement, anti-replay
     std::vector<unsigned char> vchSig;
 
-    CVpnAnnounce() : nVersion(VPN_PROTO_VERSION), nPort(0), nPricePerDay(0),
+    CVpnAnnounce() : nVersion(VPN_PROTO_VERSION), nPort(0), nTlsPort(0), nPricePerDay(0),
                      nTime(0), nTTL(0) { nonce = 0; }
     IMPLEMENT_SERIALIZE(
         READWRITE(nVersion);
         READWRITE(strAddress);
         READWRITE(strHost);
         READWRITE(nPort);
+        READWRITE(nTlsPort);
+        READWRITE(strTlsCertFp);
         READWRITE(nPricePerDay);
         READWRITE(strLocation);
         READWRITE(nTime);

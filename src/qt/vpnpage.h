@@ -44,6 +44,7 @@ private slots:
     void onConnect();
     void onDisconnect();
     void onNodeToggle();
+    void onShowAnnounce();
     void onPoll();
     void onAddressBookChanged();
 
@@ -67,8 +68,10 @@ private:
     QDoubleSpinBox* priceSpin;
     QLineEdit* ctrlPortEdit;
     QLineEdit* sshPortEdit;
+    QLineEdit* tlsPortEdit;
     QComboBox* nodeAddressCombo;
     QPushButton* nodeButton;
+    QPushButton* announceButton;
     QTableWidget* sessionsTable;
     QLabel* nodeStatusLabel;
 

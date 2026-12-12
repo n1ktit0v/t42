@@ -14,6 +14,7 @@
 #include <libssh/server.h>
 
 #include "vpnnet.h"
+#include "vpntls.h"
 
 // The VPN transport targets the libssh >= 0.11 API (ssh_pki_generate with
 // out-param, 2-arg ssh_pki_export_pubkey_base64, ssh_message_auth_publickey).
@@ -91,6 +92,10 @@ public:
     // strPrivKeyB64: OpenSSH-format ed25519 private key (base64), as stored
     // per node in wallet.dat
     bool Connect(const std::string& strHost, uint16_t nPort, const std::string& strPrivKeyB64);
+    // TLS camouflage: SSH goes through a local relay into TLS to the node's
+    // nTlsPort, with the announce-pinned cert fingerprint strTlsCertFp
+    bool ConnectViaTls(const std::string& strHost, uint16_t nTlsPort, const std::string& strTlsCertFp,
+                       const std::string& strPrivKeyB64);
     bool StartSocks5(const std::string& strAddr, uint16_t nPort); // e.g. 127.0.0.1:1080
     void Stop();
     bool IsConnected() const { return session_ != NULL; }
@@ -103,6 +108,7 @@ private:
     std::thread socksThread_;
     std::atomic<bool> fStop_;
     SOCKET sSocksListen_;
+    CVpnTlsLocalRelay tlsRelay_;
 };
 
 // bidirectional pipe between an SSH channel and a plain socket

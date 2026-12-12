@@ -43,6 +43,7 @@ struct CVpnNodeConfig
     int64_t nNonceTTL;         // challenge nonce lifetime, default 120 s
     size_t nMaxPending;        // pending challenges cap, default 1024
     std::string strStateFile;  // sessions + consumed outpoints persistence
+    std::string strLocation;   // free-form label for the announce, e.g. "RU/Moscow"
 
     CVpnNodeConfig() : nCtrlPort(4243), nPricePerDay(0), nMinConfirmations(2),
                        nMaxSessionDays(365), nNonceTTL(120), nMaxPending(1024)

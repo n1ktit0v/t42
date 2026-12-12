@@ -12,10 +12,12 @@
 #include "vpnnode.h"
 #include "vpnssh.h"
 #include "vpnwallet.h"
+#include "vpntls.h"
 
 #include "main.h"
 #include "wallet.h"
 #include "base58.h"
+#include "random.h"
 #include "script.h"
 #include "util.h"
 
@@ -42,6 +44,8 @@ static CVpnWalletAddressCodec g_vpnCodec;
 static CVpnNode* g_vpnNode = NULL;
 static CVpnWalletPaymentSource* g_vpnSource = NULL;
 static CVpnSshServer* g_vpnSsh = NULL;
+static CVpnTlsAcceptor* g_vpnTls = NULL;
+static std::string g_vpnTlsCertFp;
 
 VpnPage::VpnPage(QWidget* parent)
     : QWidget(parent), walletModel(0), tunnel(NULL), workerBusy(false), node(NULL)
@@ -101,6 +105,10 @@ VpnPage::VpnPage(QWidget* parent)
     sshPortEdit = new QLineEdit("2222", nodeBox);
     sshPortEdit->setMaximumWidth(70);
     nrow1->addWidget(sshPortEdit);
+    nrow1->addWidget(new QLabel(tr("TLS port (0=off):"), nodeBox));
+    tlsPortEdit = new QLineEdit("443", nodeBox);
+    tlsPortEdit->setMaximumWidth(70);
+    nrow1->addWidget(tlsPortEdit);
     nrow1->addStretch();
     nl->addLayout(nrow1);
 
@@ -111,6 +119,9 @@ VpnPage::VpnPage(QWidget* parent)
     nrow2->addWidget(nodeAddressCombo, 1);
     nodeButton = new QPushButton(tr("Start node"), nodeBox);
     nrow2->addWidget(nodeButton);
+    announceButton = new QPushButton(tr("Announcement"), nodeBox);
+    announceButton->setEnabled(false);
+    nrow2->addWidget(announceButton);
     nl->addLayout(nrow2);
 
     sessionsTable = new QTableWidget(0, 2, nodeBox);
@@ -128,6 +139,7 @@ VpnPage::VpnPage(QWidget* parent)
     connect(connectButton, SIGNAL(clicked()), this, SLOT(onConnect()));
     connect(disconnectButton, SIGNAL(clicked()), this, SLOT(onDisconnect()));
     connect(nodeButton, SIGNAL(clicked()), this, SLOT(onNodeToggle()));
+    connect(announceButton, SIGNAL(clicked()), this, SLOT(onShowAnnounce()));
 
     pollTimer = new QTimer(this);
     connect(pollTimer, SIGNAL(timeout()), this, SLOT(onPoll()));
@@ -255,6 +267,8 @@ void VpnPage::onConnect()
     CVpnAnnounce nodeCopy = ann;
     std::string host = ann.strHost;
     uint16_t sshPort = ann.nPort;
+    uint16_t tlsPort = ann.nTlsPort;
+    std::string tlsFp = ann.strTlsCertFp;
     std::string payAddr = strPayAddr;
     std::vector<unsigned char> pubKey = vchPubKey;
     std::string privB64 = strPrivB64;
@@ -263,11 +277,13 @@ void VpnPage::onConnect()
     clientStatus = tr("Activating...").toStdString();
     if (worker.joinable())
         worker.join();
-    worker = std::thread([this, host, sshPort, payAddr, pubKey, privB64, w]() {
+    worker = std::thread([this, host, sshPort, payAddr, pubKey, privB64, w, tlsPort, tlsFp]() {
         CVpnWalletSigner signer(w, payAddr);
         CVpnClientConfig cfg;
         cfg.strNodeHost = host;
         cfg.nCtrlPort = 4243;
+        cfg.nTlsPort = tlsPort;
+        cfg.strTlsCertFp = tlsFp;
         cfg.strPaymentAddress = payAddr;
         cfg.vchSessionKey = pubKey;
         cfg.signer = &signer;
@@ -281,7 +297,9 @@ void VpnPage::onConnect()
         else
         {
             CVpnSshTunnel* t = new CVpnSshTunnel();
-            if (!t->Connect(host, sshPort, privB64) || !t->StartSocks5("127.0.0.1", 1080))
+            bool connOk = tlsPort != 0 ? t->ConnectViaTls(host, tlsPort, tlsFp, privB64)
+                                       : t->Connect(host, sshPort, privB64);
+            if (!connOk || !t->StartSocks5("127.0.0.1", 1080))
             {
                 clientStatus = std::string("SSH/SOCKS5 failed: paid until ") + std::to_string(res.nPaidUntil);
                 delete t;
@@ -319,6 +337,13 @@ void VpnPage::onNodeToggle()
     if (g_vpnNode)
     {
         // stop
+        if (g_vpnTls)
+        {
+            g_vpnTls->Stop();
+            delete g_vpnTls;
+            g_vpnTls = NULL;
+            g_vpnTlsCertFp.clear();
+        }
         if (g_vpnSsh)
         {
             g_vpnSsh->Stop();
@@ -333,6 +358,7 @@ void VpnPage::onNodeToggle()
         node = NULL;
         nodeButton->setText(tr("Start node"));
         serveCheck->setChecked(false);
+        announceButton->setEnabled(false);
         nodeStatusLabel->setText(tr("Node stopped"));
         return;
     }
@@ -393,11 +419,76 @@ void VpnPage::onNodeToggle()
         node = NULL;
         return;
     }
+    // TLS camouflage (GFW): optional, 0 disables
+    uint16_t nTlsPort = (uint16_t)tlsPortEdit->text().toInt();
+    if (nTlsPort != 0)
+    {
+        std::string strCertFile = (GetDataDir() / "vpn_tls_cert.pem").string();
+        std::string strKeyFile  = (GetDataDir() / "vpn_tls_key.pem").string();
+        if (!VpnTlsEnsureCert(strCertFile, strKeyFile, g_vpnTlsCertFp))
+        {
+            QMessageBox::warning(this, tr("VPN"), tr("Could not create TLS certificate"));
+        }
+        else
+        {
+            g_vpnTls = new CVpnTlsAcceptor();
+            if (!g_vpnTls->Start(nTlsPort, strCertFile, strKeyFile, nSshPort, cfg.nCtrlPort))
+            {
+                QMessageBox::warning(this, tr("VPN"), tr("TLS port busy"));
+                delete g_vpnTls; g_vpnTls = NULL;
+                g_vpnTlsCertFp.clear();
+            }
+        }
+    }
     nodeButton->setText(tr("Stop node"));
     serveCheck->setChecked(true);
-    nodeStatusLabel->setText(tr("Serving: ctrl %1, ssh %2, price %3 42/day, addr %4")
-                             .arg(cfg.nCtrlPort).arg(nSshPort)
+    announceButton->setEnabled(true);
+    nodeStatusLabel->setText(tr("Serving: ctrl %1, ssh %2, tls %3, price %4 42/day, addr %5")
+                             .arg(cfg.nCtrlPort).arg(nSshPort).arg(tlsPortEdit->text())
                              .arg(priceSpin->value()).arg(QString::fromStdString(strAddr)));
+}
+
+void VpnPage::onShowAnnounce()
+{
+    if (!g_vpnNode || !walletModel)
+        return;
+    if (walletModel->getEncryptionStatus() == WalletModel::Locked)
+    {
+        QMessageBox::warning(this, tr("VPN"), tr("Unlock the wallet first (announce is signed with the node key)"));
+        return;
+    }
+    CKeyID nodeKeyID = g_vpnNode->Config().nodeKeyID;
+    CKey key;
+    if (!walletModel->getWallet()->GetKey(nodeKeyID, key))
+    {
+        QMessageBox::warning(this, tr("VPN"), tr("Node key not found in wallet"));
+        return;
+    }
+    CVpnAnnounce ann;
+    ann.strAddress = g_vpnCodec.EncodeAddress(nodeKeyID);
+    bool ok = false;
+    QString host = QInputDialog::getText(this, tr("VPN announcement"), tr("Public host/IP of this node:"),
+                                         QLineEdit::Normal, QString(), &ok);
+    if (!ok || host.isEmpty())
+        return;
+    ann.strHost = host.toStdString();
+    ann.nPort = (uint16_t)sshPortEdit->text().toInt();
+    ann.nTlsPort = (uint16_t)tlsPortEdit->text().toInt();
+    ann.strTlsCertFp = g_vpnTlsCertFp;
+    ann.nPricePerDay = g_vpnNode->Config().nPricePerDay;
+    ann.strLocation = g_vpnNode->Config().strLocation;
+    ann.nTime = GetTime();
+    ann.nTTL = 30 * 24 * 3600;
+    ann.nonce = GetRandHash();
+    if (!SignAnnounce(key, ann))
+    {
+        QMessageBox::warning(this, tr("VPN"), tr("Could not sign announcement"));
+        return;
+    }
+    QString text = QString::fromStdString(AnnounceToString(ann));
+    QInputDialog::getText(this, tr("VPN announcement"),
+                          tr("Publish this signed announcement (copy it):"),
+                          QLineEdit::Normal, text, &ok);
 }
 
 void VpnPage::refreshSessionsTable()

@@ -122,6 +122,18 @@ sshd/аккаунтов) разрешает только forwarding-каналы
   каждый CONNECT → direct-tcpip). Плюс хелперы
   `VpnEd25519RawToBlobB64`/`VpnEd25519BlobB64ToRaw` (raw 32-байтный ключ на
   проводе ↔ base64 SSH wire blob, по которому ключат реестр на ноде).
+- `src/vpntls.{h,cpp}` — **TLS-камуфляж (GFW)**: весь транспорт заворачивается
+  в TLS, на проводе выглядит как обычный HTTPS. Нода: self-signed сертификат
+  (`vpn_tls_cert.pem`/`vpn_tls_key.pem` в datadir, генерируется автоматически),
+  один TLS-порт (`-vpntlsport=443`, 0 = выкл), роутинг по SNI: имя с «ctl» →
+  control-канал, иначе → SSH (`CVpnTlsAcceptor`). Клиент: пин сертификата ноды
+  по `base64(SHA256(DER))`, этот отпечаток лежит **внутри подписанного анонса**
+  (`CVpnAnnounce::strTlsCertFp` + `nTlsPort`) — CA не нужен, MITM исключён
+  подписью 42-адреса ноды. Control-канал ходит через `VpnTlsClientConnect`
+  (SNI `host-ctl`), SSH — через локальный loopback-relay `CVpnTlsLocalRelay`
+  (libssh остаётся на plain local socket). Известные пределы: active probing
+  по IP (нужен decoy-сайт на 443), блокировка по SNI/IP, JA3-фингерпринт
+  клиента, тайминг-анализ (ML DPI 2025).
 
 **Шаг 4 — wallet-glue + GUI:**
 
@@ -137,8 +149,14 @@ sshd/аккаунтов) разрешает только forwarding-каналы
   Connect/Disconnect, статус SOCKS5 127.0.0.1:1080) и нода (serve-чекбокс,
   цена, порты, адрес приёма, таблица pending-сессий). UI строится в коде.
 - `init.cpp` (под `#ifdef WITH_VPN`): роль ноды из CLI —
-  `-vpnserve=1 -vpnprice=<42/день> -vpnaddress=<адрес> -vpnctrlport=4243 -vpnsshport=2222`;
-  state: `vpn_sessions.dat`, host key: `vpn_hostkey` в datadir.
+  `-vpnserve=1 -vpnprice=<42/день> -vpnaddress=<адрес> -vpnctrlport=4243 -vpnsshport=2222`,
+  плюс `-vpntlsport=443` (TLS-камуфляж), `-vpnannouncehost=<ip/host>` +
+  `-vpnlocation=<метка>` (печать подписанного анонса при старте, нужен
+  разблокированный кошелёк);
+  state: `vpn_sessions.dat`, host key: `vpn_hostkey`, TLS: `vpn_tls_cert.pem`/
+  `vpn_tls_key.pem` в datadir. В GUI ноды — поле TLS-порта и кнопка
+  «Announcement» (анонс подписывается ключом адреса ноды и показывается для
+  публикации).
 - CMake: при `WITH_VPN` добавляется дефайн `WITH_VPN` и исходники
   `vpnwallet.cpp` (обе цели) + `qt/vpnpage.cpp` (GUI).
 

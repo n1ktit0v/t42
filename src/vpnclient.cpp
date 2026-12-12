@@ -5,21 +5,24 @@
 #include "vpnclient.h"
 
 #include "vpnnet.h"
+#include "vpntls.h"
 #include "random.h"
 
 #include <cstring>
+#include <functional>
 
-static bool VpnRecvFrame(SOCKET s, std::vector<unsigned char>& vchFrame)
+static bool VpnRecvFrame(const std::function<bool(unsigned char*, size_t)>& recvAll,
+                         std::vector<unsigned char>& vchFrame)
 {
     unsigned char hdr[4];
-    if (!VpnRecvAll(s, hdr, 4))
+    if (!recvAll(hdr, 4))
         return false;
     uint32_t nSize = (uint32_t)hdr[0] | ((uint32_t)hdr[1] << 8) |
                      ((uint32_t)hdr[2] << 16) | ((uint32_t)hdr[3] << 24);
     if (nSize < 1 || nSize > 1 + VPN_CTRL_MAX_SIZE)
         return false;
     vchFrame.resize(nSize);
-    return VpnRecvAll(s, &vchFrame[0], nSize);
+    return recvAll(&vchFrame[0], nSize);
 }
 
 bool CVpnClient::Activate(const CVpnClientConfig& cfg, CVpnResult& resOut)
@@ -31,9 +34,46 @@ bool CVpnClient::Activate(const CVpnClientConfig& cfg, CVpnResult& resOut)
     if (!IsPlausibleAddress(cfg.strPaymentAddress))
         return false;
 
-    SOCKET s = VpnConnectTo(cfg.strNodeHost.c_str(), cfg.nCtrlPort);
-    if (s == INVALID_SOCKET)
+    SOCKET s = INVALID_SOCKET;
+    SSL* ssl = NULL;
+    if (cfg.nTlsPort != 0)
+        ssl = VpnTlsClientConnect(cfg.strNodeHost, cfg.nTlsPort, cfg.strNodeHost + "-ctl", cfg.strTlsCertFp);
+    else
+        s = VpnConnectTo(cfg.strNodeHost.c_str(), cfg.nCtrlPort);
+    if (ssl == NULL && s == INVALID_SOCKET)
         return false;
+
+    // transport-agnostic send/recv (plain socket or TLS)
+    std::function<bool(const unsigned char*, size_t)> SendAll = [&](const unsigned char* p, size_t n) -> bool {
+        if (ssl)
+        {
+            size_t off = 0;
+            while (off < n)
+            {
+                int w = VpnTlsWrite(ssl, p + off, (int)(n - off));
+                if (w <= 0)
+                    return false;
+                off += (size_t)w;
+            }
+            return true;
+        }
+        return VpnSendAll(s, p, n);
+    };
+    std::function<bool(unsigned char*, size_t)> RecvAll = [&](unsigned char* p, size_t n) -> bool {
+        if (ssl)
+        {
+            size_t off = 0;
+            while (off < n)
+            {
+                int r = VpnTlsRead(ssl, p + off, (int)(n - off));
+                if (r <= 0)
+                    return false;
+                off += (size_t)r;
+            }
+            return true;
+        }
+        return VpnRecvAll(s, p, n);
+    };
 
     bool fOk = false;
     do
@@ -47,11 +87,11 @@ bool CVpnClient::Activate(const CVpnClientConfig& cfg, CVpnResult& resOut)
         std::vector<unsigned char> vchFrame;
         if (!EncodeVpnCtrlMessage(VPNCTRL_HELLO, hello, vchFrame))
             break;
-        if (!VpnSendAll(s, &vchFrame[0], vchFrame.size()))
+        if (!SendAll(&vchFrame[0], vchFrame.size()))
             break;
 
         // 2. CHALLENGE
-        if (!VpnRecvFrame(s, vchFrame))
+        if (!VpnRecvFrame(RecvAll, vchFrame))
             break;
         CVpnChallenge ch;
         uint8_t nType = 0;
@@ -74,11 +114,11 @@ bool CVpnClient::Activate(const CVpnClientConfig& cfg, CVpnResult& resOut)
             break;
         if (!EncodeVpnCtrlMessage(VPNCTRL_AUTH, auth, vchFrame))
             break;
-        if (!VpnSendAll(s, &vchFrame[0], vchFrame.size()))
+        if (!SendAll(&vchFrame[0], vchFrame.size()))
             break;
 
         // 4. RESULT
-        if (!VpnRecvFrame(s, vchFrame))
+        if (!VpnRecvFrame(RecvAll, vchFrame))
             break;
         if (!DecodeVpnCtrlMessage(&vchFrame[0], vchFrame.size(), nType, resOut) || nType != VPNCTRL_RESULT)
             break;
@@ -88,6 +128,9 @@ bool CVpnClient::Activate(const CVpnClientConfig& cfg, CVpnResult& resOut)
     }
     while (false);
 
-    VpnCloseSocket(s);
+    if (ssl)
+        VpnTlsClose(ssl);
+    else
+        VpnCloseSocket(s);
     return fOk;
 }

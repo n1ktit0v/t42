@@ -27,13 +27,15 @@ public:
 struct CVpnClientConfig
 {
     std::string strNodeHost;              // node control endpoint (IPv4)
-    uint16_t nCtrlPort;                   // default 4243
+    uint16_t nCtrlPort;                   // default 4243 (plain, behind the node control listener)
+    uint16_t nTlsPort;                    // TLS camouflage port from the announce (0 = plain)
+    std::string strTlsCertFp;              // pinned node TLS cert fingerprint (base64 sha256 DER)
     std::string strPaymentAddress;        // 42 address that pays
     std::vector<unsigned char> vchSessionKey; // 32-byte ed25519 pubkey
     CVpnSigner* signer;
     CVpnAddressCodec* codec;
 
-    CVpnClientConfig() : nCtrlPort(4243), signer(NULL), codec(NULL) {}
+    CVpnClientConfig() : nCtrlPort(4243), nTlsPort(0), signer(NULL), codec(NULL) {}
 };
 
 class CVpnClient

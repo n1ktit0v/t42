@@ -19,6 +19,7 @@
 #include "vpnnode.h"
 #include "vpnssh.h"
 #include "vpnwallet.h"
+#include "vpntls.h"
 #endif
 
 #include <boost/filesystem/fstream.hpp>
@@ -1060,6 +1061,54 @@ bool AppInit2()
             else
                 printf("VPN node serving: ctrl=%u ssh=%u price=%" PRId64 " addr=%s\n",
                        cfg.nCtrlPort, nSshPort, cfg.nPricePerDay, vpnCodec.EncodeAddress(cfg.nodeKeyID).c_str());
+
+            // TLS camouflage (GFW): -vpntlsport=443 -> TLS on that port,
+            // routed by SNI to the SSH / control listeners
+            uint16_t nTlsPort = (uint16_t)GetArg("-vpntlsport", 0);
+            std::string strCertFp;
+            if (nTlsPort != 0)
+            {
+                static CVpnTlsAcceptor* vpnTls = NULL;
+                std::string strCertFile = (GetDataDir() / "vpn_tls_cert.pem").string();
+                std::string strKeyFile  = (GetDataDir() / "vpn_tls_key.pem").string();
+                if (!VpnTlsEnsureCert(strCertFile, strKeyFile, strCertFp))
+                    printf("WARNING: could not create VPN TLS cert\n");
+                else
+                {
+                    vpnTls = new CVpnTlsAcceptor();
+                    if (!vpnTls->Start(nTlsPort, strCertFile, strKeyFile, nSshPort, cfg.nCtrlPort))
+                        printf("WARNING: could not start VPN TLS acceptor on port %u (busy?)\n", nTlsPort);
+                    else
+                        printf("VPN TLS camouflage: port=%u certfp=%s\n", nTlsPort, strCertFp.c_str());
+                }
+            }
+
+            // print a signed announce if -vpnannouncehost is given (needs unlocked wallet)
+            std::string strAnnHost = GetArg("-vpnannouncehost", "");
+            if (!strAnnHost.empty())
+            {
+                CKey key;
+                if (!pwalletMain->IsLocked() && pwalletMain->GetKey(cfg.nodeKeyID, key))
+                {
+                    CVpnAnnounce ann;
+                    ann.strAddress = vpnCodec.EncodeAddress(cfg.nodeKeyID);
+                    ann.strHost = strAnnHost;
+                    ann.nPort = nSshPort;
+                    ann.nTlsPort = nTlsPort;
+                    ann.strTlsCertFp = strCertFp;
+                    ann.nPricePerDay = cfg.nPricePerDay;
+                    ann.strLocation = GetArg("-vpnlocation", "");
+                    ann.nTime = GetTime();
+                    ann.nTTL = 30 * 24 * 3600;
+                    ann.nonce = GetRandHash();
+                    if (SignAnnounce(key, ann))
+                        printf("VPN announce: %s\n", AnnounceToString(ann).c_str());
+                    else
+                        printf("WARNING: could not sign VPN announce\n");
+                }
+                else
+                    printf("WARNING: wallet locked or key missing - cannot sign VPN announce\n");
+            }
         }
     }
 #endif
